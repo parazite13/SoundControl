@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "SoundControl (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "SoundControl (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
