@@ -90,7 +90,8 @@ namespace SoundControl
                     window.Hide();
                 }
             };
-            window.Activate();
+            // Starting the window in a hidden state
+            //window.Activate();
         }
     }
 }
