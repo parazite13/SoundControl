@@ -113,7 +113,7 @@ namespace SoundControl.Presentation.ViewModels
             try
             {
                 VolumeSliderValue = session.Volume * 100f;
-                PeakMeterValue = session.Peak * 200f * session.Volume;
+                PeakMeterValue = session.Peak * (200f - 20f) * session.Volume; // MaxHeight - Grabable part of the slider
                 Muted = session.IsMuted;
             }
             catch

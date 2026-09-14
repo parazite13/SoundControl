@@ -199,9 +199,6 @@ namespace XTouchMini.Model
 
         public void SendMidiMessage(params byte[] data)
         {
-            const int midiChannel = 11;
-            //data[0] = (byte)(data[0] + midiChannel);
-            var test = MidiEvent.Convert(data, 0, data.Length).ToArray();
             outputPort?.Send(data, 0, data.Length, 0L);
         }
     }

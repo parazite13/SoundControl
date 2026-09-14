@@ -1,6 +1,5 @@
 ﻿using SoundControl.Abstractions;
 using System;
-using System.Threading.Tasks;
 
 namespace SoundControl.Presentation.ViewModels.ButtonStateProvider;
 

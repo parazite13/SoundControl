@@ -119,7 +119,7 @@ namespace SoundControl.Presentation.ViewModels
                     xTouchService.RawController.SetKnobRingLights(i + 1, LedState.On, value);
                 }
 
-                buttonStatesProvider.UpdateButtonStates();
+                buttonStatesProvider?.UpdateButtonStates();
             }
         }    
 
