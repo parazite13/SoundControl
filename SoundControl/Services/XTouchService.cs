@@ -30,13 +30,6 @@ namespace SoundControl.Services
         public async void ConnectAsync()
         {
             rawController = await XTouchMiniStandardController.ConnectAsync(logger, midiPort);
-            /*
-            for(var i = 1; i <= 16; i++)
-            {
-                rawController.SetKnobRingStyle(i, KnobRingStyle.Single);
-            }
-            */
-
             rawController.SetActiveLayer(CurrentLayer);
 
             rawController.ButtonDown += Controller_ButtonDown;

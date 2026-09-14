@@ -20,6 +20,7 @@ using System.Windows.Forms;
 using XTouchMini.Model;
 using Microsoft.UI.Dispatching;
 using SoundControl.Presentation.ViewModels.ButtonStateProvider;
+using System.Threading;
 
 namespace SoundControl.Presentation.ViewModels
 {
@@ -35,6 +36,7 @@ namespace SoundControl.Presentation.ViewModels
         private readonly IXTouchService xTouchService;
 
         private readonly DispatcherTimer dispatcherTimer = new();
+        private readonly System.Timers.Timer timer = new();
 
         private readonly SoundControlProfile profile;
 
@@ -79,6 +81,11 @@ namespace SoundControl.Presentation.ViewModels
             dispatcherTimer.Interval = TimeSpan.FromMilliseconds(5);
             dispatcherTimer.Tick += DispatcherTimer_Tick;
             dispatcherTimer.Start();
+
+            timer.Interval = 1;
+            timer.Elapsed += Timer_Elapsed;
+            timer.AutoReset = true;
+            timer.Start();
 
             // Button state provider initialization
             buttonStatesProvider = configuration.GetValue<string>("ButtonStateProvider") switch
@@ -143,6 +150,9 @@ namespace SoundControl.Presentation.ViewModels
 
             dispatcherTimer.Stop();
 
+            timer.Stop();
+            timer.Dispose();
+
             xTouchService.OnFaderMoved += XTouchService_OnFaderMoved;
             xTouchService.OnKnobTurned += XTouchService_OnKnobTurned;
         }
@@ -181,6 +191,10 @@ namespace SoundControl.Presentation.ViewModels
                 audioChannelViewModel.UpdateVisual();
             }
             AudioDeviceViewModel.UpdateVisual();
+        }
+
+        private void Timer_Elapsed(object? sender, ElapsedEventArgs e)
+        {
             SyncXTouchState();
         }
 
