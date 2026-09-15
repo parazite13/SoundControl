@@ -93,7 +93,7 @@ namespace XTouchMini.Model
         public static Task<XTouchMiniMackieController> ConnectAsync(ILogger logger, string portName) =>
             ConnectAsync(new XTouchMiniMackieController(logger, portName));
 
-        public void SetButtonLedState(int button, LedState state)
+        public void SetButtonState(int button, LedState state)
         {
             byte midiButton = MidiButtons[button];
             SetButtonLedStateImpl(midiButton, state);
@@ -137,6 +137,27 @@ namespace XTouchMini.Model
             SendMidiMessage(0xb0, (byte) (0x2f + knob), (byte) midiValue);
         }
 
+        public void SetKnobRingLights(int knob, KnobRingStyle style, int value)
+        {
+            // knob: 1 to 8
+            // style: 0 = Single, 1 = Pan/Dot, 2 = Fan/Wrap, 3 = Spread
+            // value: 0 to 11 (0 = off / far left, 11 = far right)
+
+            byte ccNumber = (byte)(0x30 + (knob - 1)); // CC 48 to 55 (0x30 - 0x37)
+
+            // Clamp value to valid MC range (0 to 11)
+            int clampedPosition = Math.Clamp(value, 0, 11);
+
+            // In MC mode, position 0 is OFF. Active LEDs start at 1 up to 11.
+            // Convert 0..11 range to 1..11 when position > 0:
+            byte posNibble = clampedPosition == 0 ? (byte)0 : (byte)clampedPosition;
+
+            // Combine 2-bit Style (Bits 4-5) and 4-bit Position (Bits 0-3)
+            byte midiValue = (byte)((((int)style & 0x03) << 4) | (posNibble & 0x0F));
+
+            SendMidiMessage(0xB0, ccNumber, midiValue);
+        }
+
         /// <summary>
         /// Resets all the buttons and knob ring lights to off.
         /// </summary>
@@ -148,8 +169,10 @@ namespace XTouchMini.Model
             }
             for (int i = 1; i <= 16; i++)
             {
-                SetButtonLedState(i, LedState.Off);
+                SetButtonState(i, LedState.Off);
             }
+            SetLayerButtonLedState(Layer.LayerA, LedState.Off);
+            SetLayerButtonLedState(Layer.LayerB, LedState.Off);
         }
     }
 }

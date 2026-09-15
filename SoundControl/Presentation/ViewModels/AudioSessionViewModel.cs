@@ -27,8 +27,8 @@ namespace SoundControl.Presentation.ViewModels
             }
         }
 
-        private float volumeSliderValue;
-        public float VolumeSliderValue
+        private int volumeSliderValue;
+        public int VolumeSliderValue
         {
             get => volumeSliderValue;
             set
@@ -112,7 +112,7 @@ namespace SoundControl.Presentation.ViewModels
         {
             try
             {
-                VolumeSliderValue = session.Volume * 100f;
+                VolumeSliderValue = (int)(session.Volume * 100);
                 PeakMeterValue = session.Peak * (200f - 20f) * session.Volume; // MaxHeight - Grabable part of the slider
                 Muted = session.IsMuted;
             }

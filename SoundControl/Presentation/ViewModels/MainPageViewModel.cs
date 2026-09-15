@@ -111,12 +111,14 @@ namespace SoundControl.Presentation.ViewModels
 
                     if(vmIndex >= AudioSessionViewModels.Count)
                     {
-                        xTouchService.RawController.SetKnobRingLights(i + 1, LedState.Off, 0);
+                        //xTouchService.RawController.SetKnobRingLights(i + 1, LedState.Off, 0);
+                        xTouchService.RawController.SetKnobRingLights(i + 1, KnobRingStyle.Fan, 0);
                         continue;
                     }
 
-                    var value = (int)float.Lerp(1, 13, AudioSessionViewModels[vmIndex].VolumeSliderValue / 100f);
-                    xTouchService.RawController.SetKnobRingLights(i + 1, LedState.On, value);
+                    var value = AudioSessionViewModels[vmIndex].Offline ?
+                        0 : (int)float.Lerp(1, 11, AudioSessionViewModels[vmIndex].Session.Volume);
+                    xTouchService.RawController.SetKnobRingLights(i + 1, KnobRingStyle.Fan, value);
                 }
 
                 buttonStatesProvider?.UpdateButtonStates();
@@ -125,10 +127,10 @@ namespace SoundControl.Presentation.ViewModels
 
         private void XTouchService_OnKnobTurned(object? sender, XTouchMini.Model.KnobTurnedEventArgs e)
         {
-            var index = (int)(e.Layer - 1) * 8 + e.Knob - 1;
+            var index = (Math.Max(0, (int)e.Layer - 1) * 8 + e.Knob - 1);
             if (index < AudioSessionViewModels.Count) 
             {
-                AudioSessionViewModels[index].Session.Volume = e.Value / 127f;
+                AudioSessionViewModels[index].VolumeSliderValue += e.Value;
             }
         }
 

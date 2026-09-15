@@ -49,7 +49,7 @@ namespace SoundControl.Presentation.Views
 
         private void XtouchService_OnKnobTurned(object? sender, XTouchMini.Model.KnobTurnedEventArgs e)
         {
-            var index = (int)(e.Layer - 1) * 8 + e.Knob - 1;
+            var index = (Math.Max(0, (int)e.Layer - 1) * 8 + e.Knob - 1);
             if(index < ViewModel.AudioSessionViewModels.Count)
             {
                 SessionGrid.ScrollIntoView(ViewModel.AudioSessionViewModels[index]);
@@ -58,6 +58,12 @@ namespace SoundControl.Presentation.Views
 
         private void XTouchService_OnButtonPressed(object? sender, XTouchMini.Model.ButtonEventArgs e)
         {
+            if(e.Button == 0)
+            {
+                // TODO Change layer
+                return;
+            }
+
             var index = e.Button - 1;
             if (index < ViewModel.AudioSessionViewModels.Count)
             {

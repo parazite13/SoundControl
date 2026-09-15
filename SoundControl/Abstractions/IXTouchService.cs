@@ -9,7 +9,7 @@ namespace SoundControl.Abstractions
 {
     public interface IXTouchService
     {
-        XTouchMiniStandardController? RawController { get; }
+        XTouchMiniMackieController? RawController { get; }
 
         Layer CurrentLayer { get; }
 

@@ -1,12 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.UI.Xaml;
 using SoundControl.Abstractions;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using XTouchMini.Model;
 
 namespace SoundControl.Services
@@ -17,10 +11,22 @@ namespace SoundControl.Services
 
         private readonly ILogger<XTouchService> logger = logger;
 
-        private XTouchMiniStandardController? rawController;
-        public XTouchMiniStandardController? RawController => rawController;
+        private XTouchMiniMackieController? rawController;
+        public XTouchMiniMackieController? RawController => rawController;
 
-        public Layer CurrentLayer { get; private set; } = Layer.LayerA;
+        public Layer CurrentLayer 
+        { 
+            get; 
+            private set
+            {
+                if(field != value)
+                {
+                    rawController?.SetLayerButtonLedState(field, LedState.Off);
+                    field = value;
+                    rawController?.SetLayerButtonLedState(field, LedState.On);
+                }
+            }
+        }
 
         public event EventHandler<ButtonEventArgs> OnButtonPressed;
         public event EventHandler<KnobPressEventArgs> OnKnobPressed;
@@ -29,18 +35,32 @@ namespace SoundControl.Services
 
         public async void ConnectAsync()
         {
-            rawController = await XTouchMiniStandardController.ConnectAsync(logger, midiPort);
-            rawController.SetActiveLayer(CurrentLayer);
+            rawController = await XTouchMiniMackieController.ConnectAsync(logger, midiPort);
+            rawController.Reset();
 
             rawController.ButtonDown += Controller_ButtonDown;
             rawController.KnobDown += Controller_KnobDown;
             rawController.KnobTurned += Controller_KnobTurned;
             rawController.FaderMoved += Controller_FaderMoved;
+
+            CurrentLayer = Layer.LayerA;
         }
 
         private void Controller_KnobTurned(object? sender, KnobTurnedEventArgs e)
         {
-            OnKnobTurned?.Invoke(this, e);
+            KnobTurnedEventArgs relativeEvent;
+
+            // For mackie controller, the value is 64+n when turned down, so we override it to only get the relative value
+            if (e.Value > 64)
+            {
+                relativeEvent = new KnobTurnedEventArgs(e.Knob, CurrentLayer, 64 - e.Value);
+            }
+            else
+            {
+                relativeEvent = new KnobTurnedEventArgs(e.Knob, CurrentLayer, e.Value);
+            }
+            
+            OnKnobTurned?.Invoke(this, relativeEvent);
         }
 
         private void Controller_FaderMoved(object? sender, FaderEventArgs e)
@@ -55,8 +75,18 @@ namespace SoundControl.Services
 
         private void Controller_ButtonDown(object? sender, ButtonEventArgs e)
         {
-            CurrentLayer = e.Button <= 8 ? Layer.LayerA : Layer.LayerB;
-            rawController.SetActiveLayer(CurrentLayer);
+            if(e.Button == 0)
+            {
+                CurrentLayer = e.Layer;
+            }
+            else if (e.Button <= 8)
+            {
+                CurrentLayer = Layer.LayerA;
+            }
+            else
+            {
+                CurrentLayer = Layer.LayerB;
+            }
             ButtonEventArgs args = new(e.Button, CurrentLayer, e.Down);
             OnButtonPressed?.Invoke(this, args);
         }

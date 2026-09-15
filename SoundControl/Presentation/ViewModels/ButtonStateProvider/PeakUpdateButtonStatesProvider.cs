@@ -5,7 +5,7 @@ namespace SoundControl.Presentation.ViewModels.ButtonStateProvider;
 
 public class PeakUpdateButtonStatesProvider(IXTouchService xTouchService, MainPageViewModel mainPageViewModel) : IButtonStatesProvider
 {
-    private const float peakThreshold = 0.02f;
+    private const float peakThreshold = 0.05f;
     private const float minBlinkFrequency = 0f;
     private const float maxBlinkFrequency = 10f;
 
@@ -23,15 +23,14 @@ public class PeakUpdateButtonStatesProvider(IXTouchService xTouchService, MainPa
             if (i < mainPageViewModel.AudioSessionViewModels.Count)
             {
                 float currentPeak = mainPageViewModel.AudioSessionViewModels[i].Session.Peak;
-                float volumePercent = mainPageViewModel.AudioSessionViewModels[i].VolumeSliderValue; // 0-100
+                float volumePercent = mainPageViewModel.AudioSessionViewModels[i].Session.Volume;
 
                 // If the signal is below the threshold, turn off the LED
                 if (currentPeak > peakThreshold)
                 {
                     // Compute the blink frequency based on both peak level and volume
                     // Frequency increases with volume: minFreq at 0%, maxFreq at 100%
-                    float volumeMultiplier = volumePercent / 100f; // Convert to 0-1 range
-                    float blinkFrequency = minBlinkFrequency + (maxBlinkFrequency - minBlinkFrequency) * volumeMultiplier;
+                    float blinkFrequency = minBlinkFrequency + (maxBlinkFrequency - minBlinkFrequency) * volumePercent;
 
                     // Convert frequency to interval in milliseconds multiplied by 2 for a full cycle (ON + OFF)
                     long blinkIntervalMs = (long)(1000 / (2 * blinkFrequency));
