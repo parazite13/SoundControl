@@ -1,23 +1,18 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using XTouchMini.Model;
 
-namespace SoundControl.Abstractions
+namespace SoundControl.Abstractions;
+
+public interface IXTouchService
 {
-    public interface IXTouchService
-    {
-        XTouchMiniMackieController? RawController { get; }
+    XTouchMiniMackieController? RawController { get; }
 
-        Layer CurrentLayer { get; }
+    Layer CurrentLayer { get; }
 
-        event EventHandler<ButtonEventArgs> OnButtonPressed;
-        event EventHandler<KnobPressEventArgs> OnKnobPressed;
-        event EventHandler<FaderEventArgs> OnFaderMoved;
-        event EventHandler<KnobTurnedEventArgs> OnKnobTurned;
+    event EventHandler<ButtonEventArgs> OnButtonPressed;
+    event EventHandler<KnobPressEventArgs> OnKnobPressed;
+    event EventHandler<FaderEventArgs> OnFaderMoved;
+    event EventHandler<KnobTurnedEventArgs> OnKnobTurned;
 
-        void ConnectAsync();
-    }
+    void ConnectAsync();
 }

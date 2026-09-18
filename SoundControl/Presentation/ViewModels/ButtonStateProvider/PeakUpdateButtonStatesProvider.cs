@@ -6,8 +6,8 @@ namespace SoundControl.Presentation.ViewModels.ButtonStateProvider;
 public class PeakUpdateButtonStatesProvider(IXTouchService xTouchService, MainPageViewModel mainPageViewModel) : IButtonStatesProvider
 {
     private const float peakThreshold = 0.05f;
-    private const float minBlinkFrequency = 0f;
-    private const float maxBlinkFrequency = 10f;
+    private const float minBlinkFrequency = 4f;
+    private const float maxBlinkFrequency = 20f;
 
     public void UpdateButtonStates()
     {

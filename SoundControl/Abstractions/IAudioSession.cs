@@ -1,11 +1,10 @@
-﻿namespace SoundControl.Abstractions
+﻿namespace SoundControl.Abstractions;
+
+public interface IAudioSession
 {
-    public interface IAudioSession
-    {
-        float Volume { get; set; }
-        bool IsMuted { get; set; }
-        float Peak { get; }
-        string? ProgramPath { get; }
-        int PID { get; }
-    }
+    float Volume { get; set; }
+    bool IsMuted { get; set; }
+    float Peak { get; }
+    string? ProgramPath { get; }
+    int PID { get; }
 }

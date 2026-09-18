@@ -1,15 +1,9 @@
 ﻿using SoundControl.Models;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace SoundControl.Abstractions
+namespace SoundControl.Abstractions;
+
+public interface ISaveService
 {
-    public interface ISaveService
-    {
-        SoundControlProfile LoadProfile();
-        void SaveProfile(SoundControlProfile profile);
-    }
+    SoundControlProfile LoadProfile();
+    void SaveProfile(SoundControlProfile profile);
 }

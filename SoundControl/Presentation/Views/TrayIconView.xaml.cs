@@ -2,48 +2,46 @@ using Microsoft.UI.Xaml.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
-using Microsoft.UI.Xaml.Media;
 
-namespace SoundControl.Presentation.Views
+namespace SoundControl.Presentation.Views;
+
+[ObservableObject]
+public sealed partial class TrayIconView : UserControl
 {
-    [ObservableObject]
-    public sealed partial class TrayIconView : UserControl
+    [ObservableProperty]
+    private bool isWindowVisible;
+
+    public TrayIconView()
     {
-        [ObservableProperty]
-        private bool isWindowVisible;
+        InitializeComponent();
+    }
 
-        public TrayIconView()
+    [RelayCommand]
+    public void ShowHideWindow()
+    {
+        var window = (App.Current as App).MainWindow;
+        if (window == null)
         {
-            InitializeComponent();
+            return;
         }
 
-        [RelayCommand]
-        public void ShowHideWindow()
+        if (window.Visible)
         {
-            var window = (App.Current as App).MainWindow;
-            if (window == null)
-            {
-                return;
-            }
-
-            if (window.Visible)
-            {
-                window.Hide();
-            }
-            else
-            {
-                window.Show();
-            }
-            IsWindowVisible = window.Visible;
+            window.Hide();
         }
-
-        [RelayCommand]
-        public void ExitApplication()
+        else
         {
-            App.HandleClosedEvents = false;
-            TrayIcon.Dispose();
-            var window = (App.Current as App).MainWindow;
-            window?.Close();
+            window.Show();
         }
+        IsWindowVisible = window.Visible;
+    }
+
+    [RelayCommand]
+    public void ExitApplication()
+    {
+        App.HandleClosedEvents = false;
+        TrayIcon.Dispose();
+        var window = (App.Current as App).MainWindow;
+        window?.Close();
     }
 }

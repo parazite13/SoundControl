@@ -1,249 +1,185 @@
-﻿using NAudio.CoreAudioApi;
+﻿using Microsoft.UI.Dispatching;
+using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using SoundControl.Abstractions;
 using SoundControl.Models;
 using System;
-using System.Linq;
 using System.Collections.Generic;
-using System.Threading.Tasks;
-using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
+using System.Diagnostics;
+using System.Linq;
 
-namespace SoundControl.Services
+namespace SoundControl.Services;
+
+public class AudioService : IAudioService, IDisposable
 {
-    public class AudioService : IAudioService, IDisposable, IMMNotificationClient
+    public event EventHandler OnSessionsUdpated;
+    public event EventHandler<IAudioSession> OnSessionAdded;
+    public event EventHandler<IAudioSession> OnSessionRemoved;
+    public event EventHandler<IAudioSession> OnSessionVolumeChanged;
+    public event EventHandler<AudioDeviceChangedEventArgs> OnDeviceChanged;
+
+    private readonly List<NAudioSession> sessionInfos = [];
+    public IReadOnlyCollection<IAudioSession> Sessions => sessionInfos.AsReadOnly();
+
+    private readonly MMDeviceEnumerator deviceEnumerator = new();
+    private readonly DispatcherQueue dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+
+    // Track active default devices by ID to avoid duplicate subscriptions
+    private readonly Dictionary<string, MMDevice> activeDevices = new();
+
+    private NAudioDevice device;
+    public IAudioDevice Device => device;
+
+    public void Dispose()
     {
-        public event EventHandler OnSessionsUdpated;
-        public event EventHandler<IAudioSession> OnSessionAdded;
-        public event EventHandler<IAudioSession> OnSessionRemoved;
-        public event EventHandler<IAudioSession> OnSessionVolumeChanged;
-        public event EventHandler<AudioDeviceChangedEventArgs> OnDeviceChanged;
+        UnsubscribeAllDevices();
+        deviceEnumerator?.Dispose();
+    }
 
-        private readonly List<AudioSessionInfos> sessionInfos = [];
-        public IReadOnlyCollection<IAudioSession> Sessions => sessionInfos.Where(i => !i.IsMoved).Select(i => i.AudioSession).ToArray().AsReadOnly();
+    public void Initialize()
+    {
+        UnsubscribeAllDevices();
 
-        private readonly DispatcherQueue dispatcherQueue = DispatcherQueue.GetForCurrentThread();
-
-        private MMDeviceEnumerator deviceEnumerator;
-
-        private NAudioDevice device;
-        public IAudioDevice Device => device;
-
-        public AudioService()
+        foreach (var info in sessionInfos.ToArray())
         {
-            Task.Run(() =>
-            {
-                deviceEnumerator = new();
-                deviceEnumerator.RegisterEndpointNotificationCallback(this);
-
-                RegisterDeviceAndSession();
-            });
+            UnregisterSession(info.naudioSession);
         }
 
-        public void Dispose()
+        // Retrieve default endpoints for all three core WASAPI roles
+        var consoleDevice = deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+        var multimediaDevice = deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        var commsDevice = deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Communications);
+
+        // Primary device fallback
+        var newDevice = new NAudioDevice(multimediaDevice ?? consoleDevice);
+        var oldDevice = device;
+        device = newDevice;
+        OnDeviceChanged?.Invoke(this, new() { OldDevice = oldDevice, NewDevice = newDevice });
+
+        // Register all unique endpoints (RegisterDeviceEndpoint handles ID duplication)
+        if (consoleDevice != null) RegisterDeviceEndpoint(consoleDevice);
+        if (multimediaDevice != null) RegisterDeviceEndpoint(multimediaDevice);
+        if (commsDevice != null) RegisterDeviceEndpoint(commsDevice);
+    }
+
+    private void RegisterDeviceEndpoint(MMDevice endpoint)
+    {
+        if (activeDevices.ContainsKey(endpoint.ID)) return;
+
+        activeDevices[endpoint.ID] = endpoint;
+
+        endpoint.AudioEndpointVolume.OnVolumeNotification += AudioEndpointVolume_OnVolumeNotification;
+        endpoint.AudioSessionManager.OnSessionCreated += AudioSessionManager_OnSessionCreated;
+
+        
+        for (var i = 0; i < endpoint.AudioSessionManager.Sessions.Count; i++)
         {
-            deviceEnumerator.UnregisterEndpointNotificationCallback(this);
-            deviceEnumerator.Dispose();
-        }
-
-        private void AudioSessionManager_OnSessionCreated(object sender, IAudioSessionControl newSession)
-        {
-            var session = new AudioSessionControl(newSession);
-            RegisterSession(session);
-        }
-
-        private void RegisterDeviceAndSession()
-        {
-            if (device is not null)
+            var session = endpoint.AudioSessionManager.Sessions[i];
+            if (session.State != AudioSessionState.AudioSessionStateExpired)
             {
-                device.naudioDevice.AudioSessionManager.OnSessionCreated -= AudioSessionManager_OnSessionCreated;
-                device.naudioDevice.AudioEndpointVolume.OnVolumeNotification -= AudioEndpointVolume_OnVolumeNotification;
-            }
-            foreach (var info in sessionInfos.ToArray())
-            {
-                UnregisterSession(info.AudioSession.naudioSession);
-            }
-
-            var nCommunicationDevice = deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Communications);
-            var newDevice = new NAudioDevice(nCommunicationDevice);
-            
-            dispatcherQueue.TryEnqueue(() =>
-            {
-                var oldDevice = device;
-                device = newDevice;
-                OnDeviceChanged?.Invoke(this, new() { OldDevice = oldDevice, NewDevice = newDevice });
-            });
-
-            nCommunicationDevice.AudioEndpointVolume.OnVolumeNotification += AudioEndpointVolume_OnVolumeNotification;
-            nCommunicationDevice.AudioSessionManager.OnSessionCreated += AudioSessionManager_OnSessionCreated;
-
-            for (var i = 0; i < nCommunicationDevice.AudioSessionManager.Sessions.Count; i++)
-            {
-                var session = nCommunicationDevice.AudioSessionManager.Sessions[i];
-                if (session.State != AudioSessionState.AudioSessionStateExpired)
-                {
-                    RegisterSession(session);
-                }
+                RegisterSession(session);
             }
         }
+    }
 
-        private void AudioEndpointVolume_OnVolumeNotification(AudioVolumeNotificationData data)
+    private void UnsubscribeAllDevices()
+    {
+        foreach (var dev in activeDevices.Values)
         {
-            dispatcherQueue.TryEnqueue(() =>
-            {
-                device?.NotifyVolumeChanged(data.MasterVolume);
-            });
+            dev.AudioSessionManager.OnSessionCreated -= AudioSessionManager_OnSessionCreated;
+            dev.AudioEndpointVolume.OnVolumeNotification -= AudioEndpointVolume_OnVolumeNotification;
+        }
+        activeDevices.Clear();
+    }
+
+    private void AudioSessionManager_OnSessionCreated(object sender, AudioSessionControl session)
+    {
+        dispatcherQueue.TryEnqueue(() => RegisterSession(session));
+    }
+
+    private void AudioEndpointVolume_OnVolumeNotification(AudioVolumeNotificationData data)
+    {
+        dispatcherQueue.TryEnqueue(() => device?.NotifyVolumeChanged(data.MasterVolume));
+    }
+
+    private void RegisterSession(AudioSessionControl audioSession)
+    {
+        if (audioSession.State == AudioSessionState.AudioSessionStateExpired)
+        {
+            return;
         }
 
-        private void RegisterSession(AudioSessionControl audioSession)
+        if (sessionInfos.Any(i => ReferenceEquals(i.naudioSession, audioSession)))
         {
-            var session = new NAudioSession(audioSession);
-            AudioSessionInfos sessionInfo = new(this)
+            return;
+        }
+
+        var session = new NAudioSession(audioSession);
+
+        // Register a process exit event to automatically unregister the session when the process exits except for system sounds (PID 0)
+        if (session.PID > 0)
+        {
+            var process = Process.GetProcessById(session.PID);
+            process.EnableRaisingEvents = true;
+            process.Exited += (o, a) =>
             {
-                AudioSession = session,
-                IsMoved = false,
+                UnregisterSession(audioSession);
             };
-            audioSession.RegisterEventClient(sessionInfo);
-            sessionInfos.Add(sessionInfo);
 
+            if (process.HasExited)
+            {
+                UnregisterSession(audioSession);
+                return;
+            }
+        }
+
+        sessionInfos.Add(session);
+        
+        dispatcherQueue.TryEnqueue(() =>
+        {
+            OnSessionAdded?.Invoke(this, session);
+            OnSessionsUdpated?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    internal void PauseSession(AudioSessionControl audioSession)
+    {
+        var session = sessionInfos.FirstOrDefault(i => i.naudioSession == audioSession);
+        if (session != null)
+        {
             dispatcherQueue.TryEnqueue(() =>
             {
-                OnSessionAdded?.Invoke(this, session);
+                OnSessionRemoved?.Invoke(this, session);
                 OnSessionsUdpated?.Invoke(this, EventArgs.Empty);
             });
         }
+    }
 
-        internal void PauseSession(AudioSessionControl audioSession)
+    internal void ResumeSession(AudioSessionControl audioSession)
+    {
+        var session = sessionInfos.FirstOrDefault(i => i.naudioSession == audioSession);
+        if (session != null)
         {
-            var session = sessionInfos.FirstOrDefault(i => i.AudioSession.naudioSession == audioSession);
-            if (session != null)
-            {
-                session.IsMoved = true;
-
-                dispatcherQueue.TryEnqueue(() =>
-                {
-                    OnSessionRemoved?.Invoke(this, session.AudioSession);
-                    OnSessionsUdpated?.Invoke(this, EventArgs.Empty);
-                });
-            }
+            dispatcherQueue.TryEnqueue(() => OnSessionAdded?.Invoke(this, session));
         }
+    }
 
-        internal void ResumeSession(AudioSessionControl audioSession)
+    internal void UpdateSessionVolume(AudioSessionControl audioSession)
+    {
+        var session = sessionInfos.FirstOrDefault(i => i.naudioSession == audioSession);
+        if (session != null)
         {
-            var session = sessionInfos.FirstOrDefault(i => i.AudioSession.naudioSession == audioSession);
-            if (session != null)
-            {
-                session.IsMoved = false;
-
-                dispatcherQueue.TryEnqueue(() =>
-                {
-                    OnSessionAdded?.Invoke(this, session.AudioSession);
-                });
-            }
+            dispatcherQueue.TryEnqueue(() => OnSessionVolumeChanged?.Invoke(this, session));
         }
+    }
 
-        internal void UpdateSessionVolume(AudioSessionControl audioSession)
+    internal void UnregisterSession(AudioSessionControl audioSession)
+    {
+        var session = sessionInfos.FirstOrDefault(i => i.naudioSession == audioSession);
+        if (session != null)
         {
-            var session = sessionInfos.FirstOrDefault(i => i.AudioSession.naudioSession == audioSession);
-            if (session != null)
-            {
-                dispatcherQueue.TryEnqueue(() =>
-                {
-                    OnSessionVolumeChanged?.Invoke(this, session.AudioSession);
-                });
-            }
+            sessionInfos.Remove(session);
+            dispatcherQueue.TryEnqueue(() => OnSessionRemoved?.Invoke(this, session));
         }
-
-        internal void UnregisterSession(AudioSessionControl audioSession)
-        {
-            var session = sessionInfos.FirstOrDefault(i => i.AudioSession.naudioSession == audioSession);
-            if (session != null)
-            {
-                sessionInfos.Remove(session);
-
-                dispatcherQueue.TryEnqueue(() =>
-                {
-                    OnSessionRemoved?.Invoke(this, session.AudioSession);
-                });
-            }
-        }
-
-        private class AudioSessionInfos(AudioService audioService) : IAudioSessionEventsHandler
-        {
-            public NAudioSession AudioSession { get; init; }
-            public bool IsMoved { get; set; }
-
-            public void OnChannelVolumeChanged(uint channelCount, nint newVolumes, uint channelIndex)
-            {
-
-            }
-
-            public void OnDisplayNameChanged(string displayName)
-            {
-
-            }
-
-            public void OnGroupingParamChanged(ref Guid groupingId)
-            {
-
-            }
-
-            public void OnIconPathChanged(string iconPath)
-            {
-
-            }
-
-            public void OnSessionDisconnected(AudioSessionDisconnectReason disconnectReason)
-            {
-
-            }
-
-            public void OnStateChanged(AudioSessionState state)
-            {
-                if (AudioSession.naudioSession.State == AudioSessionState.AudioSessionStateExpired)
-                {
-                    audioService.UnregisterSession(AudioSession.naudioSession);
-                }
-                else if (!AudioSession.naudioSession.IsSystemSoundsSession && !IsMoved && AudioSession.naudioSession.State == AudioSessionState.AudioSessionStateInactive)
-                {
-                    //audioService.PauseSession(AudioSession.naudioSession);
-                }
-                else if (IsMoved && AudioSession.naudioSession.State == AudioSessionState.AudioSessionStateActive)
-                {
-                    audioService.ResumeSession(AudioSession.naudioSession);
-                }
-            }
-
-            public void OnVolumeChanged(float volume, bool isMuted)
-            {
-                audioService.UpdateSessionVolume(AudioSession.naudioSession);
-            }
-        }
-
-        #region IMMNotificationClient
-        public void OnDeviceStateChanged(string deviceId, DeviceState newState)
-        {
-
-        }
-
-        public void OnDeviceAdded(string pwstrDeviceId)
-        {
-
-        }
-
-        public void OnDeviceRemoved(string deviceId)
-        {
-
-        }
-
-        public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
-        {
-            RegisterDeviceAndSession();
-        }
-
-        public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key)
-        {
-
-        }
-        #endregion
     }
 }

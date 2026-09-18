@@ -1,23 +1,24 @@
 ﻿using System;
 using System.Collections.Generic;
 
-namespace SoundControl.Abstractions
+namespace SoundControl.Abstractions;
+
+public interface IAudioService
 {
-    public interface IAudioService
-    {
-        IAudioDevice Device { get; }
-        event EventHandler<AudioDeviceChangedEventArgs> OnDeviceChanged;
+    IAudioDevice Device { get; }
+    event EventHandler<AudioDeviceChangedEventArgs> OnDeviceChanged;
 
-        IReadOnlyCollection<IAudioSession> Sessions { get; }
-        event EventHandler<IAudioSession> OnSessionAdded;
-        event EventHandler<IAudioSession> OnSessionRemoved;
-        event EventHandler<IAudioSession> OnSessionVolumeChanged;
-        event EventHandler OnSessionsUdpated;
-    }
+    IReadOnlyCollection<IAudioSession> Sessions { get; }
+    event EventHandler<IAudioSession> OnSessionAdded;
+    event EventHandler<IAudioSession> OnSessionRemoved;
+    event EventHandler<IAudioSession> OnSessionVolumeChanged;
+    event EventHandler OnSessionsUdpated;
 
-    public class AudioDeviceChangedEventArgs : EventArgs
-    {
-        public IAudioDevice? OldDevice { get; init; }
-        public IAudioDevice NewDevice { get; init; }
-    }
+    void Initialize();
+}
+
+public class AudioDeviceChangedEventArgs : EventArgs
+{
+    public IAudioDevice? OldDevice { get; init; }
+    public IAudioDevice NewDevice { get; init; }
 }
