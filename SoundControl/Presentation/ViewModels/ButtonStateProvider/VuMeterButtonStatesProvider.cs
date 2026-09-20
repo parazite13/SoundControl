@@ -8,7 +8,7 @@ namespace SoundControl.Presentation.ViewModels.ButtonStateProvider;
 public class VuMeterButtonStatesProvider : IButtonStatesProvider
 {
     private const float peakThresholdLow = 0.02f;   // Threshold for lower LED
-    private const float peakThresholdHigh = 0.2f;   // Threshold for upper LED
+    private const float peakThresholdHigh = 0.10f;   // Threshold for upper LED
 
     public void UpdateButtonStates(IXTouchService xTouchService, IReadOnlyList<AudioSessionViewModel> audioSessionViewModels)
     {
