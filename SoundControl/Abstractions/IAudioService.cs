@@ -11,8 +11,8 @@ public interface IAudioService
     IReadOnlyCollection<IAudioSession> Sessions { get; }
     event EventHandler<IAudioSession> OnSessionAdded;
     event EventHandler<IAudioSession> OnSessionRemoved;
+    event EventHandler<IAudioSession> OnSessionUpdated;
     event EventHandler<IAudioSession> OnSessionVolumeChanged;
-    event EventHandler OnSessionsUdpated;
 
     void Initialize();
 }
@@ -20,5 +20,5 @@ public interface IAudioService
 public class AudioDeviceChangedEventArgs : EventArgs
 {
     public IAudioDevice? OldDevice { get; init; }
-    public IAudioDevice NewDevice { get; init; }
+    public required IAudioDevice NewDevice { get; init; }
 }

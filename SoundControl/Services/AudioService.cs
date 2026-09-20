@@ -12,14 +12,18 @@ namespace SoundControl.Services;
 
 public class AudioService : IAudioService, IDisposable
 {
-    public event EventHandler OnSessionsUdpated;
     public event EventHandler<IAudioSession> OnSessionAdded;
     public event EventHandler<IAudioSession> OnSessionRemoved;
+    public event EventHandler<IAudioSession> OnSessionUpdated;
     public event EventHandler<IAudioSession> OnSessionVolumeChanged;
     public event EventHandler<AudioDeviceChangedEventArgs> OnDeviceChanged;
 
     private readonly List<NAudioSession> sessionInfos = [];
-    public IReadOnlyCollection<IAudioSession> Sessions => sessionInfos.AsReadOnly();
+    public IReadOnlyCollection<IAudioSession> Sessions => sessionInfos
+        .GroupBy(s => s.ProgramPath)
+        .Select<IGrouping<string?, NAudioSession>, IAudioSession>(g => g.Count() == 1 ? g.First() : new GroupedAudioSession([.. g]))
+        .ToArray()
+        .AsReadOnly();
 
     private readonly MMDeviceEnumerator deviceEnumerator = new();
     private readonly DispatcherQueue dispatcherQueue = DispatcherQueue.GetForCurrentThread();
@@ -70,7 +74,6 @@ public class AudioService : IAudioService, IDisposable
 
         endpoint.AudioEndpointVolume.OnVolumeNotification += AudioEndpointVolume_OnVolumeNotification;
         endpoint.AudioSessionManager.OnSessionCreated += AudioSessionManager_OnSessionCreated;
-
         
         for (var i = 0; i < endpoint.AudioSessionManager.Sessions.Count; i++)
         {
@@ -109,11 +112,6 @@ public class AudioService : IAudioService, IDisposable
             return;
         }
 
-        if (sessionInfos.Any(i => ReferenceEquals(i.naudioSession, audioSession)))
-        {
-            return;
-        }
-
         var session = new NAudioSession(audioSession);
 
         // Register a process exit event to automatically unregister the session when the process exits except for system sounds (PID 0)
@@ -131,15 +129,46 @@ public class AudioService : IAudioService, IDisposable
                 UnregisterSession(audioSession);
                 return;
             }
-        }
+        } 
 
-        sessionInfos.Add(session);
-        
+        sessionInfos.Add(session);   
         dispatcherQueue.TryEnqueue(() =>
         {
-            OnSessionAdded?.Invoke(this, session);
-            OnSessionsUdpated?.Invoke(this, EventArgs.Empty);
+            var groupedSession = sessionInfos.Where(s => s.ProgramPath == session.ProgramPath).ToArray();
+            if(groupedSession.Length > 1)
+            {
+                OnSessionUpdated?.Invoke(this, new GroupedAudioSession(groupedSession));
+            }
+            else
+            {
+                OnSessionAdded?.Invoke(this, session);
+            }
         });
+    }
+
+    internal void UnregisterSession(AudioSessionControl audioSession)
+    {
+        var session = sessionInfos.FirstOrDefault(i => i.naudioSession == audioSession);
+        if (session != null)
+        {
+            sessionInfos.Remove(session);
+            dispatcherQueue.TryEnqueue(() => 
+            {
+                var groupedSession = sessionInfos.Where(s => s.ProgramPath == session.ProgramPath).ToArray();
+                if (groupedSession.Length > 1)
+                {
+                    OnSessionUpdated?.Invoke(this, new GroupedAudioSession(groupedSession));
+                }
+                else if (groupedSession.Length == 1)
+                {
+                    OnSessionUpdated?.Invoke(this, groupedSession[0]);
+                }
+                else
+                {
+                    OnSessionRemoved?.Invoke(this, session);
+                }
+            });
+        }
     }
 
     internal void PauseSession(AudioSessionControl audioSession)
@@ -150,7 +179,6 @@ public class AudioService : IAudioService, IDisposable
             dispatcherQueue.TryEnqueue(() =>
             {
                 OnSessionRemoved?.Invoke(this, session);
-                OnSessionsUdpated?.Invoke(this, EventArgs.Empty);
             });
         }
     }
@@ -170,16 +198,6 @@ public class AudioService : IAudioService, IDisposable
         if (session != null)
         {
             dispatcherQueue.TryEnqueue(() => OnSessionVolumeChanged?.Invoke(this, session));
-        }
-    }
-
-    internal void UnregisterSession(AudioSessionControl audioSession)
-    {
-        var session = sessionInfos.FirstOrDefault(i => i.naudioSession == audioSession);
-        if (session != null)
-        {
-            sessionInfos.Remove(session);
-            dispatcherQueue.TryEnqueue(() => OnSessionRemoved?.Invoke(this, session));
         }
     }
 }

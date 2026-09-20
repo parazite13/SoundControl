@@ -10,6 +10,7 @@ using System.Linq;
 using System.Timers;
 using XTouchMini.Model;
 using SoundControl.Presentation.ViewModels.ButtonStateProvider;
+using System.Threading.Tasks;
 
 namespace SoundControl.Presentation.ViewModels;
 
@@ -25,7 +26,6 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
     private readonly IXTouchService xTouchService;
 
     private readonly DispatcherTimer dispatcherTimer = new();
-    private readonly Timer timer = new();
 
     private readonly SoundControlProfile profile;
 
@@ -47,6 +47,7 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
         audioService.OnDeviceChanged += AudioService_OnDeviceChanged;
         audioService.OnSessionAdded += AudioService_OnSessionAdded;
         audioService.OnSessionRemoved += AudioService_OnSessionRemoved;
+        audioService.OnSessionUpdated += AudioService_OnSessionUpdated;
 
         xTouchService.OnFaderMoved += XTouchService_OnFaderMoved;
         xTouchService.OnKnobTurned += XTouchService_OnKnobTurned;
@@ -59,8 +60,7 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
                 IsMuted = session.IsMuted,
                 Volume = session.Volume,
                 ProgramPath = session.ProgramPath,
-                Peak = 0,
-                PID = 0
+                Peak = 0
             };
             AudioSessionViewModels.Add(new AudioSessionViewModel(s, this));
         }
@@ -71,10 +71,14 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
         dispatcherTimer.Tick += DispatcherTimer_Tick;
         dispatcherTimer.Start();
 
-        timer.Interval = 1;
-        timer.Elapsed += Timer_Elapsed;
-        timer.AutoReset = true;
-        timer.Start();
+        Task.Run(() =>
+        {
+            while (true)
+            {
+                System.Threading.Thread.Sleep(100);
+                SyncXTouchState();
+            }
+        });
 
         // Button state provider initialization
         buttonStatesProvider = configuration.GetValue<string>("ButtonStateProvider") switch
@@ -139,12 +143,10 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
     {
         audioService.OnSessionAdded -= AudioService_OnSessionAdded;
         audioService.OnSessionRemoved -= AudioService_OnSessionRemoved;
+        audioService.OnSessionUpdated -= AudioService_OnSessionUpdated;
         AudioSessionViewModels.CollectionChanged -= AudioSessionViewModels_CollectionChanged;
 
         dispatcherTimer.Stop();
-
-        timer.Stop();
-        timer.Dispose();
 
         xTouchService.OnFaderMoved += XTouchService_OnFaderMoved;
         xTouchService.OnKnobTurned += XTouchService_OnKnobTurned;
@@ -186,11 +188,6 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
         AudioDeviceViewModel?.UpdateVisual();
     }
 
-    private void Timer_Elapsed(object? sender, ElapsedEventArgs e)
-    {
-        SyncXTouchState();
-    }
-
     private void AudioService_OnSessionRemoved(object? sender, IAudioSession e)
     {
         var vm = AudioSessionViewModels.FirstOrDefault(vm => vm.Session.ProgramPath == e.ProgramPath);
@@ -225,6 +222,15 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
         else
         {
             AudioSessionViewModels.Add(new AudioSessionViewModel(e, this));
+        }
+    }
+
+    private void AudioService_OnSessionUpdated(object? sender, IAudioSession e)
+    {
+        var vm = AudioSessionViewModels.FirstOrDefault(vm => vm.Session.ProgramPath == e.ProgramPath);
+        if (vm is not null)
+        {
+            vm.Session = e;
         }
     }
 }
