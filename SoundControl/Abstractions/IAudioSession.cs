@@ -6,4 +6,5 @@ public interface IAudioSession
     bool IsMuted { get; set; }
     float Peak { get; }
     string? ProgramPath { get; }
+    bool Active { get; }
 }

@@ -1,29 +1,26 @@
 ﻿using SoundControl.Abstractions;
 using System;
+using System.Collections.Generic;
+using XTouchMini.Model;
 
 namespace SoundControl.Presentation.ViewModels.ButtonStateProvider;
 
-public class PeakUpdateButtonStatesProvider(IXTouchService xTouchService, MainPageViewModel mainPageViewModel) : IButtonStatesProvider
+public class PeakButtonStatesProvider : IButtonStatesProvider
 {
     private const float peakThreshold = 0.05f;
     private const float minBlinkFrequency = 4f;
     private const float maxBlinkFrequency = 20f;
 
-    public void UpdateButtonStates()
+    public void UpdateButtonStates(IXTouchService xTouchService, IReadOnlyList<AudioSessionViewModel> audioSessionViewModels)
     {
-        if(xTouchService.RawController == null)
-        {
-            return;
-        }
-
         long currentTimeMs = Environment.TickCount64;
 
         for (int i = 0; i < 16; i++)
         {
-            if (i < mainPageViewModel.AudioSessionViewModels.Count)
+            if (i < audioSessionViewModels.Count)
             {
-                float currentPeak = mainPageViewModel.AudioSessionViewModels[i].Session.Peak;
-                float volumePercent = mainPageViewModel.AudioSessionViewModels[i].Session.Volume;
+                float currentPeak = audioSessionViewModels[i].Session.Peak;
+                float volumePercent = audioSessionViewModels[i].Session.Volume;
 
                 // If the signal is below the threshold, turn off the LED
                 if (currentPeak > peakThreshold)
@@ -37,17 +34,17 @@ public class PeakUpdateButtonStatesProvider(IXTouchService xTouchService, MainPa
 
                     // Alternate between ON and OFF based on the elapsed time
                     bool isOn = (currentTimeMs / blinkIntervalMs) % 2 == 0;
-                    xTouchService.RawController.SetButtonState(i + 1, isOn ? XTouchMini.Model.LedState.On : XTouchMini.Model.LedState.Off);
+                    xTouchService.RawController?.SetButtonState(i + 1, isOn ? LedState.On : LedState.Off);
                 }
                 else
                 {
                     // No signal above the threshold, turn off the LED
-                    xTouchService.RawController.SetButtonState(i + 1, XTouchMini.Model.LedState.Off);
+                    xTouchService.RawController?.SetButtonState(i + 1, LedState.Off);
                 }
             }
             else
             {
-                xTouchService.RawController.SetButtonState(i + 1, XTouchMini.Model.LedState.Off);
+                xTouchService.RawController?.SetButtonState(i + 1, LedState.Off);
             }
         }
     }

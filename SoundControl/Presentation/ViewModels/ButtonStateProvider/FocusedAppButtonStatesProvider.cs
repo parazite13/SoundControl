@@ -1,5 +1,6 @@
 ﻿using SoundControl.Abstractions;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
@@ -8,7 +9,7 @@ using XTouchMini.Model;
 
 namespace SoundControl.Presentation.ViewModels.ButtonStateProvider;
 
-public partial class ActiveAppButtonStatesProvider : IButtonStatesProvider
+public partial class FocusedAppButtonStatesProvider : IButtonStatesProvider
 {
     private int currentAppIndex = 0;
 
@@ -16,7 +17,7 @@ public partial class ActiveAppButtonStatesProvider : IButtonStatesProvider
 
     private readonly MainPageViewModel mainPageViewModel;
 
-    public ActiveAppButtonStatesProvider(IXTouchService xTouchService, MainPageViewModel mainPageViewModel)
+    public FocusedAppButtonStatesProvider(IXTouchService xTouchService, MainPageViewModel mainPageViewModel)
     {
         this.xTouchService = xTouchService;
         this.mainPageViewModel = mainPageViewModel;
@@ -38,7 +39,7 @@ public partial class ActiveAppButtonStatesProvider : IButtonStatesProvider
         }
     }
 
-    public void UpdateButtonStates()
+    public void UpdateButtonStates(IXTouchService xTouchService, IReadOnlyList<AudioSessionViewModel> audioSessionViewModels)
     {
         if(xTouchService.RawController == null)
         {
@@ -98,13 +99,13 @@ public partial class ActiveAppButtonStatesProvider : IButtonStatesProvider
             if (session != null)
             {
                 currentAppIndex =  mainPageViewModel.AudioSessionViewModels.IndexOf(session);
-                UpdateButtonStates();
+                UpdateButtonStates(xTouchService, mainPageViewModel.AudioSessionViewModels);
                 return;
             }
         }
 
         currentAppIndex = 0;
-        UpdateButtonStates();
+        UpdateButtonStates(xTouchService, mainPageViewModel.AudioSessionViewModels);
     }
     #endregion
 }

@@ -52,6 +52,11 @@ public class GroupedAudioSession : IAudioSession
         get => sessions.FirstOrDefault()?.ProgramPath;
     }
 
+    public bool Active
+    {
+        get => sessions.Any(s => s.Active);
+    }
+
     public void AddSession(IAudioSession session)
     {
         if (!sessions.Contains(session))

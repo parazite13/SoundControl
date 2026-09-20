@@ -11,4 +11,6 @@ public class DummyAudioSession : IAudioSession
     public float Peak { get; init; }
 
     public string? ProgramPath { get; init; }
+
+    public bool Active => false;
 }

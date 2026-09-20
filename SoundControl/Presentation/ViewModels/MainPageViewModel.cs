@@ -11,6 +11,7 @@ using System.Timers;
 using XTouchMini.Model;
 using SoundControl.Presentation.ViewModels.ButtonStateProvider;
 using System.Threading.Tasks;
+using SoundControl.Presentation.ViewModels.KnobStateProvider;
 
 namespace SoundControl.Presentation.ViewModels;
 
@@ -30,6 +31,7 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
     private readonly SoundControlProfile profile;
 
     private readonly IButtonStatesProvider buttonStatesProvider;
+    private readonly IKnobStatesProvider knobStatesProvider;
 
     public MainPageViewModel(
         IAudioService audioService,
@@ -83,9 +85,19 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
         // Button state provider initialization
         buttonStatesProvider = configuration.GetValue<string>("ButtonStateProvider") switch
         {
-            "ActiveApp" => new ActiveAppButtonStatesProvider(xTouchService, this),
-            "PeakUpdate" => new PeakUpdateButtonStatesProvider(xTouchService, this),
-            _ => new PeakUpdateButtonStatesProvider(xTouchService, this),
+            "FocusedApp" => new FocusedAppButtonStatesProvider(xTouchService, this),
+            "Peak" => new PeakButtonStatesProvider(),
+            "VuMeter" => new VuMeterButtonStatesProvider(),
+            "ActiveSession" => new ActiveSessionButtonStatesProvider(),
+            _ => new PeakButtonStatesProvider(),
+        };
+
+        // Knob state provider initialization
+        knobStatesProvider = configuration.GetValue<string>("KnobStateProvider") switch
+        {
+            "Volume" => new VolumeKnobStatesProvider(),
+            "Peak" => new PeakKnobStatesProvider(),
+            _ => new VolumeKnobStatesProvider(),
         };
 
         this.audioService.Initialize();
@@ -95,28 +107,8 @@ public partial class MainPageViewModel : ObservableObject, IDisposable
     {
         if (xTouchService.RawController is not null)
         {
-            for (var i = 0; i < AudioSessionViewModels.Count && i < 8; i++)
-            {
-                var vmIndex = xTouchService.CurrentLayer switch
-                {
-                    Layer.LayerA => i,
-                    Layer.LayerB => i + 8,
-                    _ or Layer.None => i,
-                };
-
-                if(vmIndex >= AudioSessionViewModels.Count)
-                {
-                    //xTouchService.RawController.SetKnobRingLights(i + 1, LedState.Off, 0);
-                    xTouchService.RawController.SetKnobRingLights(i + 1, KnobRingStyle.Fan, 0);
-                    continue;
-                }
-
-                var value = AudioSessionViewModels[vmIndex].Offline ?
-                    0 : (int)float.Lerp(1, 11, AudioSessionViewModels[vmIndex].Session.Volume);
-                xTouchService.RawController.SetKnobRingLights(i + 1, KnobRingStyle.Fan, value);
-            }
-
-            buttonStatesProvider?.UpdateButtonStates();
+            knobStatesProvider?.UpdateKnobStates(xTouchService, AudioSessionViewModels);
+            buttonStatesProvider?.UpdateButtonStates(xTouchService, AudioSessionViewModels);
         }
     }    
 

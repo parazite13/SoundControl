@@ -1,4 +1,5 @@
 ﻿using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 using SoundControl.Abstractions;
 using System;
 using System.Diagnostics;
@@ -54,4 +55,6 @@ public class NAudioSession : IAudioSession
     public string? ProgramPath { get; init; }
 
     public int PID => (int)naudioSession.GetProcessID;
+
+    public bool Active => naudioSession.State == AudioSessionState.AudioSessionStateActive;
 }
