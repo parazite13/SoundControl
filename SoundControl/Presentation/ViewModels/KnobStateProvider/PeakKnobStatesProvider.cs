@@ -24,7 +24,7 @@ public class PeakKnobStatesProvider : IKnobStatesProvider
             }
 
             var session = audioSessionViewModels[vmIndex].Session;
-            var peakScaled = session.Volume * session.Peak * 2;
+            var peakScaled = session.Volume * session.Peak;
             var value = audioSessionViewModels[vmIndex].Offline ?
                 0 : (int)float.Lerp(1, 11, peakScaled);
             xTouchService.RawController?.SetKnobRingLights(i + 1, KnobRingStyle.Fan, value);
