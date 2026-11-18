@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using H.NotifyIcon;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using SoundControl.Abstractions;
 using SoundControl.Presentation.ViewModels;
@@ -22,7 +24,16 @@ public partial class App : Application
 
     public static bool HandleClosedEvents { get; set; } = true;
 
+    private const string SingleInstanceMutexName = "Local\\SoundControl.cb495693-5257-43cc-b02a-71b10335ab5d";
+    private const string ActivationEventName = "Local\\SoundControl.Activate.cb495693-5257-43cc-b02a-71b10335ab5d";
+
     private Window? window;
+    private readonly DispatcherQueue dispatcherQueue;
+    private Mutex? singleInstanceMutex;
+    private EventWaitHandle? activationEvent;
+    private RegisteredWaitHandle? activationWaitRegistration;
+    private bool activationPending;
+
     public Window? MainWindow => window;
 
     [DllImport("kernel32.dll")]
@@ -35,6 +46,29 @@ public partial class App : Application
     public App()
     {
         this.InitializeComponent();
+        dispatcherQueue = DispatcherQueue.GetForCurrentThread()
+            ?? throw new InvalidOperationException("The application UI dispatcher is unavailable.");
+
+        singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool isFirstInstance);
+        if (!isFirstInstance)
+        {
+            singleInstanceMutex.Dispose();
+            singleInstanceMutex = null;
+            SignalPrimaryInstance();
+            Environment.Exit(0);
+            return;
+        }
+
+        activationEvent = new EventWaitHandle(
+            initialState: false,
+            EventResetMode.AutoReset,
+            ActivationEventName);
+        activationWaitRegistration = ThreadPool.RegisterWaitForSingleObject(
+            activationEvent,
+            (_, _) => OnActivationRequested(),
+            state: null,
+            timeout: Timeout.InfiniteTimeSpan,
+            executeOnlyOnce: false);
 
 #if DEBUG
         //AllocConsole();
@@ -71,7 +105,55 @@ public partial class App : Application
                 window.Hide();
             }
         };
-        // Starting the window in a hidden state
-        //window.Activate();
+
+        if (activationPending)
+        {
+            activationPending = false;
+            ((MainWindow)window).ShowAndActivate();
+        }
+
+        window.Activate();
+    }
+
+    private void SignalPrimaryInstance()
+    {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            try
+            {
+                using var primaryActivationEvent = EventWaitHandle.OpenExisting(ActivationEventName);
+                if (!primaryActivationEvent.Set())
+                {
+                    throw new InvalidOperationException("Unable to signal the running application instance.");
+                }
+
+                return;
+            }
+            catch (WaitHandleCannotBeOpenedException) when (attempt < 99)
+            {
+                Thread.Sleep(50);
+            }
+        }
+
+        throw new InvalidOperationException("The running application instance did not become ready to receive activation.");
+    }
+
+    private void OnActivationRequested()
+    {
+        GC.KeepAlive(singleInstanceMutex);
+
+        if (!dispatcherQueue.TryEnqueue(() =>
+        {
+            if (window is null)
+            {
+                activationPending = true;
+                return;
+            }
+
+            ((MainWindow)window).ShowAndActivate();
+        }))
+        {
+            throw new InvalidOperationException("Unable to dispatch the application activation request.");
+        }
     }
 }

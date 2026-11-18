@@ -1,8 +1,10 @@
 ﻿using SoundControl.Abstractions;
 using SoundControl.Models;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace SoundControl.Services;
 
@@ -12,6 +14,12 @@ public class SaveService : ISaveService
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), 
         "SoundControl",
         "soundcontrol_profile.json");
+
+    private readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions
+    {
+        WriteIndented = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver()
+    };
 
     public SaveService() 
     {
@@ -23,10 +31,7 @@ public class SaveService : ISaveService
 
     public void SaveProfile(SoundControlProfile profile)
     {
-        var content = JsonSerializer.Serialize(profile, new JsonSerializerOptions()
-        {
-            WriteIndented = true
-        });
+        var content = JsonSerializer.Serialize(profile, jsonOptions);
         File.WriteAllText(ProfilePath, content);
     }
 
@@ -35,7 +40,7 @@ public class SaveService : ISaveService
         if (File.Exists(ProfilePath))
         {
             var content = File.ReadAllText(ProfilePath);
-            var result = JsonSerializer.Deserialize<SoundControlProfile>(content);
+            var result = JsonSerializer.Deserialize<SoundControlProfile>(content, jsonOptions);
             return result ?? new SoundControlProfile();
         }
         else

@@ -26,4 +26,23 @@ public sealed partial class MainWindow : Window
         var appWindowPresenter = AppWindow.Presenter as OverlappedPresenter;
         appWindowPresenter?.IsResizable = false;
     }
+
+    public void ShowAndActivate()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+        var appWindow = AppWindow.GetFromWindowId(windowId);
+        if (!Visible)
+        {
+            appWindow.Show();
+        }
+
+        if (appWindow.Presenter is OverlappedPresenter presenter &&
+            presenter.State == OverlappedPresenterState.Minimized)
+        {
+            presenter.Restore();
+        }
+
+        Activate();
+    }
 }
