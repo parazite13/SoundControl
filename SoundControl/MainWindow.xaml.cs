@@ -12,6 +12,12 @@ namespace SoundControl;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
+    private const int width = 500;
+    private const int height = 350;
+
+    private const int screenWidth = 1920;
+    private const int screenHeight = 1080;
+
     public MainWindow()
     {
         this.InitializeComponent();
@@ -22,12 +28,12 @@ public sealed partial class MainWindow : Window
         AppWindow appWindow = AppWindow.GetFromWindowId(windowId);
 
         appWindow.SetIcon("Assets/soundcontrol-32.ico");
-        appWindow.Resize(new SizeInt32(500, 350));
+        appWindow.MoveAndResize(new RectInt32(screenWidth - width, screenHeight - height, width, height));
         var appWindowPresenter = AppWindow.Presenter as OverlappedPresenter;
         appWindowPresenter?.IsResizable = false;
     }
 
-    public void ShowAndActivate()
+    public void ToggleActivation()
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
@@ -36,13 +42,9 @@ public sealed partial class MainWindow : Window
         {
             appWindow.Show();
         }
-
-        if (appWindow.Presenter is OverlappedPresenter presenter &&
-            presenter.State == OverlappedPresenterState.Minimized)
+        else
         {
-            presenter.Restore();
+            appWindow.Hide();
         }
-
-        Activate();
     }
 }

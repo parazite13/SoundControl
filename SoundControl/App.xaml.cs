@@ -109,7 +109,7 @@ public partial class App : Application
         if (activationPending)
         {
             activationPending = false;
-            ((MainWindow)window).ShowAndActivate();
+            ((MainWindow)window).ToggleActivation();
         }
 
         window.Activate();
@@ -150,7 +150,7 @@ public partial class App : Application
                 return;
             }
 
-            ((MainWindow)window).ShowAndActivate();
+            ((MainWindow)window).ToggleActivation();
         }))
         {
             throw new InvalidOperationException("Unable to dispatch the application activation request.");
